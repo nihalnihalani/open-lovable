@@ -77,6 +77,16 @@ export const appConfig = {
       }
     },
     
+    // Vision models for frame analysis (via OpenRouter)
+    visionModels: [
+      'google/gemini-2.0-flash-001',        // Fast, good vision
+      'google/gemini-2.5-pro-preview',       // Best vision quality
+      'anthropic/claude-sonnet-4-20250514',  // Good vision + code
+    ],
+
+    // Default vision model for frame analysis
+    defaultVisionModel: 'google/gemini-2.0-flash-001',
+
     // Temperature settings for non-reasoning models
     defaultTemperature: 0.7,
     
@@ -172,6 +182,44 @@ export const appConfig = {
     ],
   },
   
+  // Supabase Configuration
+  supabase: {
+    // Realtime channel for generation progress
+    progressChannel: 'generation-progress',
+  },
+
+  // Video Processing Configuration
+  video: {
+    // Maximum video duration in seconds
+    maxDurationSeconds: 60,
+
+    // Maximum video file size in bytes (100MB)
+    maxFileSizeBytes: 100 * 1024 * 1024,
+
+    // Frame extraction interval in seconds
+    frameExtractionInterval: 0.5,
+
+    // Maximum keyframes to extract
+    maxKeyframes: 12,
+
+    // SSIM threshold for state change detection (0-1, lower = more frames kept)
+    ssimThreshold: 0.95,
+
+    // Allowed video MIME types
+    allowedMimeTypes: ['video/mp4', 'video/webm', 'video/quicktime'],
+  },
+
+  // MongoDB Configuration
+  mongodb: {
+    databaseName: 'open_lovable',
+    collections: {
+      uiPatterns: 'ui_patterns',
+      videoAnalyses: 'video_analyses',
+    },
+    // Voyage AI embedding dimensions
+    embeddingDimensions: 1024,
+  },
+
   // API Endpoints Configuration (for external services)
   api: {
     // Retry configuration

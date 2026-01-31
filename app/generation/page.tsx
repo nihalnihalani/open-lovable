@@ -157,6 +157,12 @@ function AISandboxPage() {
     lastProcessedPosition: 0
   });
 
+  // Video mode state (Phase 2)
+  const [isVideoMode, setIsVideoMode] = useState(false);
+  const [videoPlaybackId, setVideoPlaybackId] = useState<string | null>(null);
+  const [videoDuration, setVideoDuration] = useState<number>(0);
+  const [videoProjectId, setVideoProjectId] = useState<string | null>(null);
+
   // Store flag to trigger generation after component mounts
   const [shouldAutoGenerate, setShouldAutoGenerate] = useState(false);
 
@@ -174,12 +180,50 @@ function AISandboxPage() {
       const templateParam = searchParams.get('template');
       const detailsParam = searchParams.get('details');
       
+      // Check for video input mode (Phase 2)
+      const inputType = sessionStorage.getItem('inputType');
+      if (inputType === 'video') {
+        const projectId = sessionStorage.getItem('projectId');
+        const muxAssetId = sessionStorage.getItem('muxAssetId');
+        const playbackId = sessionStorage.getItem('playbackId');
+        const duration = parseFloat(sessionStorage.getItem('videoDuration') || '0');
+        const storedModel = sessionStorage.getItem('selectedModel');
+
+        // Clear video sessionStorage
+        sessionStorage.removeItem('inputType');
+        sessionStorage.removeItem('projectId');
+        sessionStorage.removeItem('muxAssetId');
+        sessionStorage.removeItem('playbackId');
+        sessionStorage.removeItem('videoDuration');
+        sessionStorage.removeItem('selectedModel');
+        sessionStorage.removeItem('selectedStyle');
+
+        if (projectId && playbackId) {
+          setIsVideoMode(true);
+          setVideoPlaybackId(playbackId);
+          setVideoDuration(duration);
+          setVideoProjectId(projectId);
+          setHasInitialSubmission(true);
+          setShowHomeScreen(false);
+          setHomeScreenFading(false);
+          if (storedModel) setAiModel(storedModel);
+          setHomeUrlInput(`Video project (${Math.round(duration)}s)`);
+          setShouldAutoGenerate(true);
+          sessionStorage.setItem('autoStart', 'true');
+
+          addChatMessage(
+            `Video uploaded successfully! Playback ID: ${playbackId}, Duration: ${Math.round(duration)}s. Video-to-code processing will begin with frame extraction.`,
+            'system'
+          );
+        }
+      }
+
       // Then check session storage as fallback
       const storedUrl = urlParam || sessionStorage.getItem('targetUrl');
       const storedStyle = templateParam || sessionStorage.getItem('selectedStyle');
       const storedModel = sessionStorage.getItem('selectedModel');
       const storedInstructions = sessionStorage.getItem('additionalInstructions');
-      
+
       if (storedUrl) {
         // Mark that we have an initial submission since we're loading with a URL
         setHasInitialSubmission(true);

@@ -3,6 +3,7 @@ import { createGroq } from '@ai-sdk/groq';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
+import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 
 type ProviderName = 'openai' | 'anthropic' | 'groq' | 'google';
 
@@ -11,7 +12,8 @@ export type ProviderClient =
   | ReturnType<typeof createOpenAI>
   | ReturnType<typeof createAnthropic>
   | ReturnType<typeof createGroq>
-  | ReturnType<typeof createGoogleGenerativeAI>;
+  | ReturnType<typeof createGoogleGenerativeAI>
+  | ReturnType<typeof createOpenRouter>;
 
 export interface ProviderResolution {
   client: ProviderClient;
@@ -21,6 +23,21 @@ export interface ProviderResolution {
 const aiGatewayApiKey = process.env.AI_GATEWAY_API_KEY;
 const aiGatewayBaseURL = 'https://ai-gateway.vercel.sh/v1';
 const isUsingAIGateway = !!aiGatewayApiKey;
+
+// OpenRouter unified gateway
+const openrouterApiKey = process.env.OPENROUTER_API_KEY;
+const isUsingOpenRouter = !!openrouterApiKey;
+
+let openrouterClient: ReturnType<typeof createOpenRouter> | null = null;
+
+function getOpenRouterClient() {
+  if (!openrouterClient && openrouterApiKey) {
+    openrouterClient = createOpenRouter({
+      apiKey: openrouterApiKey,
+    });
+  }
+  return openrouterClient;
+}
 
 // Cache provider clients by a stable key to avoid recreating
 const clientCache = new Map<string, ProviderClient>();
@@ -77,6 +94,15 @@ function getOrCreateClient(provider: ProviderName, apiKey?: string, baseURL?: st
 }
 
 export function getProviderForModel(modelId: string): ProviderResolution {
+  // 0) If OpenRouter is configured, route everything through it
+  if (isUsingOpenRouter) {
+    const client = getOpenRouterClient();
+    if (client) {
+      // OpenRouter uses model IDs directly (e.g., 'anthropic/claude-sonnet-4-20250514')
+      return { client: client as any, actualModel: modelId };
+    }
+  }
+
   // 1) Check explicit model configuration in app config (custom models)
   const configured = appConfig.ai.modelApiConfig?.[modelId as keyof typeof appConfig.ai.modelApiConfig];
   if (configured) {

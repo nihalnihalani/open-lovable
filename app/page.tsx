@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { appConfig } from '@/config/app.config';
 import { toast } from "sonner";
+import { createClient } from '@/lib/supabase/client';
+import type { User } from '@supabase/supabase-js';
+import VideoUpload from '@/components/VideoUpload';
 
 // Import shared components
 import { Connector } from "@/components/shared/layout/curvy-rect";
@@ -51,7 +54,24 @@ export default function HomePage() {
   const [showInstructionsForIndex, setShowInstructionsForIndex] = useState<number | null>(null);
   const [additionalInstructions, setAdditionalInstructions] = useState<string>('');
   const [extendBrandStyles, setExtendBrandStyles] = useState<boolean>(false);
+  const [inputMode, setInputMode] = useState<'url' | 'video'>('url');
+  const [videoData, setVideoData] = useState<{
+    uploadId: string;
+    muxAssetId: string;
+    playbackId: string;
+    duration: number;
+  } | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const router = useRouter();
+  const supabase = createClient();
+
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data: { user } }) => setUser(user));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, []);
   
   // Simple URL validation
   const validateUrl = (urlString: string) => {
@@ -84,6 +104,56 @@ export default function HomePage() {
   }));
 
   const handleSubmit = async (selectedResult?: SearchResult) => {
+    if (!user) {
+      toast.error("Please sign in to generate code");
+      router.push('/auth/login');
+      return;
+    }
+
+    // Handle video input mode
+    if (inputMode === 'video') {
+      if (!videoData) {
+        toast.error("Please upload a screen recording first");
+        return;
+      }
+
+      // Create project in Supabase
+      const { data: project, error } = await supabase
+        .from('projects')
+        .insert({
+          user_id: user.id,
+          title: 'Video-to-Code Project',
+          input_type: 'video',
+          source_video_mux_asset_id: videoData.muxAssetId,
+          source_video_mux_playback_id: videoData.playbackId,
+          source_video_duration_seconds: videoData.duration,
+          ai_model: selectedModel,
+          style: selectedStyle,
+          status: 'processing',
+        })
+        .select()
+        .single();
+
+      if (error || !project) {
+        toast.error('Failed to create project');
+        console.error('[handleSubmit] Supabase insert error:', error);
+        return;
+      }
+
+      // Store data for generation page
+      sessionStorage.setItem('inputType', 'video');
+      sessionStorage.setItem('projectId', project.id);
+      sessionStorage.setItem('muxAssetId', videoData.muxAssetId);
+      sessionStorage.setItem('playbackId', videoData.playbackId);
+      sessionStorage.setItem('videoDuration', String(videoData.duration));
+      sessionStorage.setItem('selectedModel', selectedModel);
+      sessionStorage.setItem('selectedStyle', selectedStyle);
+      sessionStorage.setItem('autoStart', 'true');
+
+      router.push('/generation');
+      return;
+    }
+
     const inputValue = url.trim();
 
     if (!inputValue) {
@@ -235,7 +305,7 @@ export default function HomePage() {
               <div className="flex gap-24 items-center">
                 <HeaderBrandKit />
               </div>
-              <div className="flex gap-8">
+              <div className="flex gap-8 items-center">
                 <a
                   className="contents"
                   href="https://github.com/mendableai/open-lovable"
@@ -246,6 +316,24 @@ export default function HomePage() {
                     Use this Template
                   </ButtonUI>
                 </a>
+                {user ? (
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-zinc-400">{user.email}</span>
+                    <button
+                      onClick={async () => {
+                        await supabase.auth.signOut();
+                        setUser(null);
+                      }}
+                      className="text-sm text-zinc-500 hover:text-white transition-colors"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                ) : (
+                  <Link href="/auth/login" className="text-sm text-blue-400 hover:text-blue-300">
+                    Sign In
+                  </Link>
+                )}
               </div>
             </div>
           </HeaderWrapper>
@@ -295,6 +383,54 @@ export default function HomePage() {
                   }}
                 >
 
+                {/* Input Mode Toggle */}
+                <div className="flex gap-2 px-[28px] pt-[20px]">
+                  <button
+                    onClick={() => setInputMode('url')}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      inputMode === 'url'
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-gray-100 text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    URL / Search
+                  </button>
+                  <button
+                    onClick={() => setInputMode('video')}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                      inputMode === 'video'
+                        ? 'bg-orange-500 text-white'
+                        : 'bg-gray-100 text-gray-500 hover:text-gray-700'
+                    }`}
+                  >
+                    Screen Recording
+                  </button>
+                </div>
+
+                {inputMode === 'video' ? (
+                  <div className="p-[28px]">
+                    <VideoUpload
+                      onUploadComplete={(data) => {
+                        setVideoData(data);
+                        toast.success('Video ready! Click Generate to proceed.');
+                      }}
+                      onError={(error) => {
+                        toast.error(error);
+                      }}
+                    />
+                    {videoData && (
+                      <div className="mt-4 flex justify-center">
+                        <button
+                          onClick={() => handleSubmit()}
+                          className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+                        >
+                          Generate from Video
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                <>
                 <div className="p-[28px] flex gap-12 items-center w-full relative bg-white rounded-20">
                   {/* Show different UI when search results are displayed */}
                   {hasSearched && searchResults.length > 0 && !isFadingOut ? (
@@ -551,6 +687,10 @@ export default function HomePage() {
                     </div>
                   </div>
                 </div>
+
+                {/* End of URL mode conditional */}
+                </>
+                )}
 
                 </div>
 
